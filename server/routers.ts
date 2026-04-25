@@ -6,6 +6,7 @@ import { z } from "zod";
 import { solveProblem, generateAndExecuteCode } from "./reasoning";
 import * as db from "./db";
 import { TRPCError } from "@trpc/server";
+import { llmResponseCache, llmDeduplicator, getCacheStats } from "./cache";
 
 export const appRouter = router({
   system: systemRouter,
@@ -147,12 +148,31 @@ export const appRouter = router({
             content: input.problem,
           });
 
-          // Solve the problem
-          const result = await solveProblem(input.problem, {
-            enableTreeOfThoughts: input.enableTreeOfThoughts,
-            enableSelfReflection: input.enableSelfReflection,
-            enableSelfConsistency: input.enableSelfConsistency,
-            enableWebSearch: input.enableWebSearch,
+          // Solve the problem with caching and deduplication
+          const cacheKey = {
+            problem: input.problem,
+            treeOfThoughts: input.enableTreeOfThoughts,
+            selfReflection: input.enableSelfReflection,
+            selfConsistency: input.enableSelfConsistency,
+            webSearch: input.enableWebSearch,
+          };
+
+          const result = await llmDeduplicator.execute(cacheKey, async () => {
+            const cached = llmResponseCache.get(cacheKey);
+            if (cached) {
+              console.log(`[Cache] LLM response cache hit for: ${input.problem.substring(0, 50)}...`);
+              return cached;
+            }
+
+            const freshResult = await solveProblem(input.problem, {
+              enableTreeOfThoughts: input.enableTreeOfThoughts,
+              enableSelfReflection: input.enableSelfReflection,
+              enableSelfConsistency: input.enableSelfConsistency,
+              enableWebSearch: input.enableWebSearch,
+            });
+
+            llmResponseCache.set(cacheKey, freshResult, 3600);
+            return freshResult;
           });
 
           // Store AI response
@@ -171,7 +191,6 @@ export const appRouter = router({
           });
 
           return {
-            messageId: aiMsg?.id,
             finalAnswer: result.finalAnswer,
             reasoningTrace: result.reasoningTrace,
             confidenceScore: result.confidenceScore,

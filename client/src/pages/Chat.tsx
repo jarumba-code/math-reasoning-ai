@@ -92,7 +92,7 @@ export default function Chat() {
 
       // Add AI response to UI
       const newAiMessage: any = {
-        id: result.messageId,
+        id: Date.now(),
         role: "assistant",
         content: result.finalAnswer,
         reasoningTrace: result.reasoningTrace,

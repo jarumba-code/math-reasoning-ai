@@ -280,7 +280,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
   } = params;
 
   const payload: Record<string, unknown> = {
-    model: "gemini-2.5-flash",
+    model: "gemini-2.0-flash-thinking-exp-01-21",
     messages: messages.map(normalizeMessage),
   };
 
@@ -296,10 +296,11 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     payload.tool_choice = normalizedToolChoice;
   }
 
-  payload.max_tokens = 32768
+  // Optimized token usage with extended thinking
+  payload.max_tokens = 16384; // Reduced from 32768 for efficiency
   payload.thinking = {
-    "budget_tokens": 128
-  }
+    "budget_tokens": 10000 // Increased thinking budget for better reasoning
+  };
 
   const normalizedResponseFormat = normalizeResponseFormat({
     responseFormat,
@@ -312,6 +313,9 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     payload.response_format = normalizedResponseFormat;
   }
 
+  // Add temperature for better reasoning (lower = more focused)
+  payload.temperature = 0.7;
+
   const response = await fetch(resolveApiUrl(), {
     method: "POST",
     headers: {
@@ -323,10 +327,19 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
 
   if (!response.ok) {
     const errorText = await response.text();
+    console.error(`[LLM] API Error: ${response.status} ${response.statusText}`);
+    console.error(`[LLM] Response: ${errorText}`);
     throw new Error(
       `LLM invoke failed: ${response.status} ${response.statusText} – ${errorText}`
     );
   }
 
-  return (await response.json()) as InvokeResult;
+  const result = (await response.json()) as InvokeResult;
+  
+  // Log token usage for monitoring
+  if (result.usage) {
+    console.log(`[LLM] Tokens used - Prompt: ${result.usage.prompt_tokens}, Completion: ${result.usage.completion_tokens}, Total: ${result.usage.total_tokens}`);
+  }
+  
+  return result;
 }
