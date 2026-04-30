@@ -1,0 +1,318 @@
+---
+# Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: math-reasoning
+
+---
+# ConfigMap for non-sensitive configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: math-reasoning
+data:
+  NODE_ENV: "production"
+  OAUTH_SERVER_URL: "https://api.manus.im"
+  VITE_OAUTH_PORTAL_URL: "https://portal.manus.im"
+  BUILT_IN_FORGE_API_URL: "https://api.manus.im"
+  VITE_FRONTEND_FORGE_API_URL: "https://api.manus.im"
+
+---
+# Secret for sensitive data
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-secrets
+  namespace: math-reasoning
+type: Opaque
+stringData:
+  database-url: "mysql://app:password@mysql:3306/math_reasoning"
+  jwt-secret: "your-secret-key-change-in-production"
+  vite-app-id: "your-app-id"
+  built-in-forge-api-key: "your-api-key"
+  vite-frontend-forge-api-key: "your-frontend-api-key"
+  owner-name: "Your Name"
+  owner-open-id: "your-open-id"
+
+---
+# MySQL StatefulSet
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+  namespace: math-reasoning
+spec:
+  serviceName: mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      containers:
+      - name: mysql
+        image: mysql:8.0-alpine
+        ports:
+        - containerPort: 3306
+        env:
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: jwt-secret
+        - name: MYSQL_DATABASE
+          value: "math_reasoning"
+        - name: MYSQL_USER
+          value: "app"
+        - name: MYSQL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: jwt-secret
+        volumeMounts:
+        - name: mysql-storage
+          mountPath: /var/lib/mysql
+        livenessProbe:
+          exec:
+            command:
+            - mysqladmin
+            - ping
+            - -h
+            - localhost
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          exec:
+            command:
+            - mysqladmin
+            - ping
+            - -h
+            - localhost
+          initialDelaySeconds: 5
+          periodSeconds: 5
+  volumeClaimTemplates:
+  - metadata:
+      name: mysql-storage
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      resources:
+        requests:
+          storage: 10Gi
+
+---
+# MySQL Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: math-reasoning
+spec:
+  ports:
+  - port: 3306
+    targetPort: 3306
+  clusterIP: None
+  selector:
+    app: mysql
+
+---
+# Application Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: math-reasoning-app
+  namespace: math-reasoning
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: math-reasoning-app
+  template:
+    metadata:
+      labels:
+        app: math-reasoning-app
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - math-reasoning-app
+              topologyKey: kubernetes.io/hostname
+      containers:
+      - name: app
+        image: yourusername/math-reasoning-agent:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 3000
+          name: http
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: database-url
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: jwt-secret
+        - name: VITE_APP_ID
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: vite-app-id
+        - name: BUILT_IN_FORGE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: built-in-forge-api-key
+        - name: VITE_FRONTEND_FORGE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: vite-frontend-forge-api-key
+        - name: OWNER_NAME
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: owner-name
+        - name: OWNER_OPEN_ID
+          valueFrom:
+            secretKeyRef:
+              name: app-secrets
+              key: owner-open-id
+        envFrom:
+        - configMapRef:
+            name: app-config
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /live
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: uploads
+          mountPath: /app/uploads
+      volumes:
+      - name: uploads
+        emptyDir: {}
+
+---
+# Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: math-reasoning-app
+  namespace: math-reasoning
+spec:
+  type: LoadBalancer
+  ports:
+  - port: 80
+    targetPort: 3000
+    protocol: TCP
+    name: http
+  selector:
+    app: math-reasoning-app
+
+---
+# HorizontalPodAutoscaler
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: math-reasoning-app-hpa
+  namespace: math-reasoning
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: math-reasoning-app
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+
+---
+# NetworkPolicy for security
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: math-reasoning-netpol
+  namespace: math-reasoning
+spec:
+  podSelector:
+    matchLabels:
+      app: math-reasoning-app
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: ingress-nginx
+    ports:
+    - protocol: TCP
+      port: 3000
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app: mysql
+    ports:
+    - protocol: TCP
+      port: 3306
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 53
+    - protocol: UDP
+      port: 53
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 443

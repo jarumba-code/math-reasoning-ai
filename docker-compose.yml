@@ -1,0 +1,94 @@
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: math-reasoning-agent
+    ports:
+      - "3000:3000"
+    environment:
+      # Database
+      DATABASE_URL: ${DATABASE_URL:-mysql://root:password@db:3306/math_reasoning}
+      
+      # OAuth & Auth
+      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-in-production}
+      OAUTH_SERVER_URL: ${OAUTH_SERVER_URL:-https://api.manus.im}
+      VITE_OAUTH_PORTAL_URL: ${VITE_OAUTH_PORTAL_URL:-https://portal.manus.im}
+      
+      # App Configuration
+      VITE_APP_ID: ${VITE_APP_ID}
+      VITE_APP_TITLE: ${VITE_APP_TITLE:-Math Reasoning AI Agent}
+      VITE_APP_LOGO: ${VITE_APP_LOGO}
+      
+      # LLM Configuration
+      BUILT_IN_FORGE_API_KEY: ${BUILT_IN_FORGE_API_KEY}
+      BUILT_IN_FORGE_API_URL: ${BUILT_IN_FORGE_API_URL:-https://api.manus.im}
+      VITE_FRONTEND_FORGE_API_KEY: ${VITE_FRONTEND_FORGE_API_KEY}
+      VITE_FRONTEND_FORGE_API_URL: ${VITE_FRONTEND_FORGE_API_URL:-https://api.manus.im}
+      
+      # Owner Info
+      OWNER_NAME: ${OWNER_NAME}
+      OWNER_OPEN_ID: ${OWNER_OPEN_ID}
+      
+      # Analytics
+      VITE_ANALYTICS_ENDPOINT: ${VITE_ANALYTICS_ENDPOINT}
+      VITE_ANALYTICS_WEBSITE_ID: ${VITE_ANALYTICS_WEBSITE_ID}
+      
+      # Node Environment
+      NODE_ENV: ${NODE_ENV:-production}
+    
+    depends_on:
+      db:
+        condition: service_healthy
+    
+    volumes:
+      - ./uploads:/app/uploads
+    
+    restart: unless-stopped
+    
+    networks:
+      - math-reasoning-network
+    
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+  db:
+    image: mysql:8.0-alpine
+    container_name: math-reasoning-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-password}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-math_reasoning}
+      MYSQL_USER: ${MYSQL_USER:-app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-password}
+    
+    ports:
+      - "3306:3306"
+    
+    volumes:
+      - db_data:/var/lib/mysql
+    
+    restart: unless-stopped
+    
+    networks:
+      - math-reasoning-network
+    
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  math-reasoning-network:
+    driver: bridge
+
+volumes:
+  db_data:
+    driver: local
