@@ -280,7 +280,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
   } = params;
 
   const payload: Record<string, unknown> = {
-    model: "gemini-2.0-flash-thinking-exp-01-21",
+    model: "gemini-2.5-thinking",
     messages: messages.map(normalizeMessage),
   };
 
@@ -296,10 +296,10 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     payload.tool_choice = normalizedToolChoice;
   }
 
-  // Optimized token usage with extended thinking
-  payload.max_tokens = 16384; // Reduced from 32768 for efficiency
+  // Optimized token usage with Gemini 2.5 Thinking
+  payload.max_tokens = 8192;
   payload.thinking = {
-    "budget_tokens": 10000 // Increased thinking budget for better reasoning
+    "budget_tokens": 5000
   };
 
   const normalizedResponseFormat = normalizeResponseFormat({
@@ -313,8 +313,8 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     payload.response_format = normalizedResponseFormat;
   }
 
-  // Add temperature for better reasoning (lower = more focused)
-  payload.temperature = 0.7;
+  // Add temperature for better reasoning (Gemini 2.5 prefers lower)
+  payload.temperature = 0.5;
 
   const response = await fetch(resolveApiUrl(), {
     method: "POST",
