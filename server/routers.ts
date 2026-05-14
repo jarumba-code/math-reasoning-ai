@@ -7,6 +7,7 @@ import { solveProblem, generateAndExecuteCode } from "./reasoning";
 import * as db from "./db";
 import { TRPCError } from "@trpc/server";
 import { llmResponseCache, llmDeduplicator, getCacheStats } from "./cache";
+import { fileRouter } from "./fileRouters";
 
 export const appRouter = router({
   system: systemRouter,
@@ -254,7 +255,11 @@ export const appRouter = router({
           });
         }
       }),
-  }),
-});
+    }),
 
+  // ============================================================================
+  // FILE UPLOADS
+  // ============================================================================
+  files: fileRouter,
+});
 export type AppRouter = typeof appRouter;

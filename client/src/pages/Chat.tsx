@@ -4,7 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
-import { Loader2, Send, Menu, X, Settings } from "lucide-react";
+import { Loader2, Send, Menu, X, Settings, Paperclip } from "lucide-react";
 import { useLocation } from "wouter";
 import { Streamdown } from "streamdown";
 import ReasoningTracePanel from "@/components/ReasoningTracePanel";
@@ -26,6 +26,9 @@ export default function Chat() {
     enableSelfConsistency: true,
     enableWebSearch: false,
   });
+  const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileLimitsQuery = trpc.files.getLimits.useQuery();
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const conversationListQuery = trpc.conversation.list.useQuery();
@@ -35,6 +38,35 @@ export default function Chat() {
     { enabled: !!currentConversationId }
   );
   const solveMutation = trpc.reasoning.solve.useMutation();
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    const maxSize = fileLimitsQuery.data?.maxFileSize || 10 * 1024 * 1024;
+    const maxFiles = fileLimitsQuery.data?.maxFilesPerMessage || 5;
+
+    const validFiles = files.filter(file => {
+      if (file.size > maxSize) {
+        alert(`File ${file.name} exceeds maximum size of ${maxSize / 1024 / 1024}MB`);
+        return false;
+      }
+      return true;
+    });
+
+    if (uploadedFiles.length + validFiles.length > maxFiles) {
+      alert(`Maximum ${maxFiles} files per message`);
+      return;
+    }
+
+    setUploadedFiles(prev => [...prev, ...validFiles]);
+  };
+
+  const handleRemoveFile = (index: number) => {
+    setUploadedFiles(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleAttachClick = () => {
+    fileInputRef.current?.click();
+  };
 
   // Scroll to bottom when messages change
   useEffect(() => {
@@ -235,6 +267,22 @@ export default function Chat() {
             onChange={setReasoningOptions}
           />
 
+          {uploadedFiles.length > 0 && (
+            <div className="mb-3 flex flex-wrap gap-2">
+              {uploadedFiles.map((file, idx) => (
+                <div key={idx} className="flex items-center gap-2 bg-slate-700 px-3 py-1 rounded-full text-sm">
+                  <span className="truncate max-w-[150px]">{file.name}</span>
+                  <button
+                    onClick={() => handleRemoveFile(idx)}
+                    className="hover:text-red-400"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="flex gap-2">
             <Input
               value={input}
@@ -244,6 +292,14 @@ export default function Chat() {
               disabled={isLoading}
               className="flex-1"
             />
+            <Button
+              onClick={handleAttachClick}
+              variant="outline"
+              size="icon"
+              title="Attach files (images, videos, documents up to 10MB)"
+            >
+              <Paperclip className="w-4 h-4" />
+            </Button>
             <Button
               onClick={handleSend}
               disabled={isLoading || !input.trim()}
@@ -256,6 +312,15 @@ export default function Chat() {
               )}
             </Button>
           </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/*,video/*,.pdf,.doc,.docx,.txt"
+            onChange={handleFileSelect}
+            className="hidden"
+          />
         </div>
       </div>
 
