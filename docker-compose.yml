@@ -10,10 +10,10 @@ services:
       - "3000:3000"
     environment:
       # Database
-      DATABASE_URL: ${DATABASE_URL:-mysql://root:password@db:3306/math_reasoning}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       
       # OAuth & Auth
-      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-in-production}
+      JWT_SECRET: ${JWT_SECRET:?Set a unique JWT_SECRET in .env}
       OAUTH_SERVER_URL: ${OAUTH_SERVER_URL:-https://api.manus.im}
       VITE_OAUTH_PORTAL_URL: ${VITE_OAUTH_PORTAL_URL:-https://portal.manus.im}
       
@@ -62,10 +62,10 @@ services:
     image: mysql:8.0-alpine
     container_name: math-reasoning-db
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-math_reasoning}
       MYSQL_USER: ${MYSQL_USER:-app}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-password}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
     
     ports:
       - "3306:3306"
