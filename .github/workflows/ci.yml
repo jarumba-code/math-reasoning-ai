@@ -35,3 +35,15 @@ jobs:
 
       - name: Production build
         run: pnpm build
+
+      - name: Validate Docker Compose configuration
+        env:
+          DATABASE_URL: mysql://app:ci-password@db:3306/math_reasoning
+          MYSQL_ROOT_PASSWORD: ci-root-password
+          MYSQL_PASSWORD: ci-password
+          JWT_SECRET: ci-only-secret-value-with-at-least-32-characters
+          VITE_APP_ID: ci-app
+          BUILT_IN_FORGE_API_KEY: ci-placeholder
+          OWNER_NAME: CI
+          OWNER_OPEN_ID: ci
+        run: docker compose config --quiet
